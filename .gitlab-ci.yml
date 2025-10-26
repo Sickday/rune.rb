@@ -1,13 +1,14 @@
 image: ruby:buster
 stages:
-  - RUN_TESTS
+  - test
 
 TESTING:
-  stage: RUN_TESTS
+  stage: test
   tags:
-    - rune.rb
+    - shared
+    - docker
   before_script:
     - bundle install
   script:
-    - rake rrb:test:run_tests
-    - rake rrb:test:run_specs
+    - rake test:minitest
+    - rake test:rspec

@@ -1,21 +1,42 @@
 require 'rubygems'
+require 'rake/testtask'
 require 'bundler/setup'
+require 'rspec/core/rake_task'
 
-# Rune.rb - a gameserver written in Ruby targeting the 317/377 protocol(s) of the popular MMORPG, RuneScape.
-# @author Pat W.
-namespace :rrb do
 
-  task :init_env do
+namespace :rune do
+  task :init do
     require_relative 'lib/rune'
-
-    # Initialize Rune.rb environment
-    RuneRb.init_env(fetch: true, force: true )
-
-    # Setup DB
-    RuneRb::Database.setup_database
   end
 
-  desc "Clears logs from the \"data/log/\" directory"
+  desc 'Starts an instance of the debug console.'
+  task debug: %i[rune:init] do
+    Pry.start
+  end
+
+  desc 'Starts and instance of the update server.'
+  task update_server: %i[rune:init] do
+    Signal.trap('INT') { Rune::Cache.service.stop }
+    Signal.trap('TERM') { Rune::Cache.service.stop }
+
+    Rune::Cache.service.prepare
+    Rune::Cache.service.start
+  end
+
+  desc 'Starts an instance of the game server.'
+  task game_server: %i[rune:init] do
+    Signal.trap('INT') { Rune.controller.stop }
+    Signal.trap('TERM') { Rune.controller.stop }
+
+    Rune.controller.prepare
+
+    loop do
+      Rune::Network.service['server.instance'].listen
+      Rune::Game.service['game.world'].process
+    end
+  end
+
+  desc 'Clears logs from the "data/log/" directory'
   task :clear_logs do
     Dir.glob('data/logs/*').each do |file|
       puts "Removing Log #{file}"
@@ -23,52 +44,27 @@ namespace :rrb do
     end
     puts 'Cleared logs.'
   end
+end
 
-  desc "Launches an instance of the game server using an EventMachine reactor."
-  task autorun: %w[rrb:init_env] do
-    # Launch legacy controller
-    RuneRb::Utils::LegacyController.instance.autorun
+namespace :database do
+  task :seed_profiles do
+    require_relative 'lib/rune'
+
+    Rune::Database::Seeders::PlayerProfile.seed(10)
+  end
+end
+
+namespace :test do
+
+  desc 'Runs all tests in the "test/" folder using Minitest.'
+  Rake::TestTask.new(:minitest) do |t|
+    files = FileList['test/*']
+    files.delete('test/test_helper.rb')
+    t.libs << 'test'
+    t.test_files = files
+    t.verbose = true
   end
 
-  desc "Builds the Docker container for the Rune.rb framework."
-  task build_release: ['rrb:prep_release'] do
-    Kernel.system('docker', 'build', '-t', 'sickday/rrb:latest', '.')
-    sleep(3)
-    Kernel.system('docker', 'push', 'sickday/rrb:latest')
-    puts 'Built and released.'
-  end
-
-  desc "Pushes current project to staging environment."
-  task prep_release: ['rrb:clear_logs'] do
-    # Remove existing release files
-    Dir.chdir('release/') do
-      puts `rm -rfv ./*` # Remove directory contents.
-      sleep(1)
-      puts Dir.empty?('.') ? 'Cleared previous release files.' : "Failed to remove some release files: #{Dir['.'].sort}"
-      puts `cp -rv ../lib ./`
-      puts `cp -rv ../data ./`
-      puts `cp -rv ../Dockerfile ./`
-      puts `cp -rv ../docker-compose.yml ./`
-      puts `cp -rv  ../Gemfile ./`
-      puts `cp -rv ../LICENSE ./`
-      puts `cp -rv ../ReadMe.md ./`
-      puts `cp -rv #{__FILE__} ./`
-      sleep(1)
-    end
-    puts 'Release prepared.'
-  end
-
-  # Testing Tasks
-  namespace :test do
-
-    desc "Runs all specs in the \"spec/\" folder using RSpec."
-    task :run_specs do
-      Dir.glob('spec/*').each { Kernel.system('rspec', _1) }
-    end
-
-    desc "Runs all tests in the \"test/\" folder using Minitest."
-    task :run_tests do
-      Dir.glob('test/*').each { Kernel.system('ruby', _1) }
-    end
-  end
+  desc 'Runs all specs in the "spec/" folder using RSpec.'
+  RSpec::Core::RakeTask.new(:rspec)
 end

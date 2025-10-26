@@ -1,37 +1,45 @@
-version: '3.3'
-
-networks:
-  rrb_net:
-
 services:
-  rune.rb-db:
-    container_name: "rune.rb-db"
-    image: 'postgres:latest'
-    restart: always
-    volumes:
-      - ./data/sample-rrb-db.sql:/docker-entrypoint-initdb.d/sample-rrb-db.sql
-    ports:
-      - "5432:5432"
+  game-server:
+    build:
+      context: .
+      dockerfile: .docker/Ruby.Dockerfile
+      target: game_server
+    container_name: "rune-game-server-${RRB_RELEASE_VERSION}"
     environment:
-      - POSTGRES_PASSWORD=1234567
-      - POSTGRES_HOST_AUTH_METHOD=trust
-    networks:
-      - rrb_net
-
-  rune.rb-app:
-    container_name: "rune.rb-app"
-    image: 'sickday/rrb:latest'
-    links:
-      - rune.rb-db
+      TARGET_VERSION: ${RRB_RELEASE_VERSION}
+    volumes:
+      - "rune-cache:/opt/rune/cache"
     ports:
-      - "43594:43594" # Game Port
-      - "43595:43595" # Cache Port
-    depends_on:
-      - rune.rb-db
-    networks:
-      - rrb_net
+      - "${RRB_GAME_PORT}:43594"
+    restart: unless-stopped
 
+  update-server:
+    build:
+      context: .
+      dockerfile: .docker/Ruby.Dockerfile
+      target: update_server
+    container_name: "rune-update-server-${RRB_RELEASE_VERSION}"
+    environment:
+      TARGET_VERSION: ${RRB_RELEASE_VERSION}
+    volumes:
+      - "rune-cache:/opt/rune/cache"
+    ports:
+      - "${RRB_JAGGRAB_PORT}:43595"
+      - "${RRB_ONDEMAND_PORT}:43596"
+      - "${RRB_HTTP_PORT}:8080"
+    restart: unless-stopped
+
+  database:
+    image: postgres:alpine
+    container_name: "rune-database-${RRB_RELEASE_VERSION}"
+    volumes:
+      - rune-database:/var/lib/postgresql/data
+      - ./database/schema/postgres.sql:/docker-entrypoint-initdb.d/init.sql
+    environment:
+      POSTGRES_USER: "rune"
+      POSTGRES_PASSWORD: "rune"
+    restart: unless-stopped
 
 volumes:
-  database_data:
-    driver: local
+  rune-cache:
+  rune-database:
