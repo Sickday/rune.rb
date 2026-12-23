@@ -51,6 +51,7 @@ module Rune
       /^wordenc/ => 'wordenc'
     }.freeze
 
+    autoload :Bzip2,              'rune/cache/bzip2'
     autoload :FileDescriptor,     'rune/cache/file_descriptor'
     autoload :FileSystem,         'rune/cache/file_system'
     autoload :Index,              'rune/cache/index'
