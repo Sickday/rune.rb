@@ -1,11 +1,9 @@
 # frozen_string_literal: true
 
 require 'concurrent'
-require 'druuid'
 require 'dry/configurable'
 require 'dry/container'
 require 'dotenv'
-require 'ffi'
 require 'isaac' unless RUBY_ENGINE == 'jruby'
 require 'logging'
 require 'securerandom'
@@ -21,7 +19,7 @@ require RUBY_ENGINE != 'jruby' ? 'oj' : 'json'
 Dir["#{File.dirname(__FILE__)}/#{File.basename(__FILE__, '.rb')}/**/*.rb"].each { |file| $LOAD_PATH.unshift(file) }
 $LOAD_PATH.unshift(File.dirname(__FILE__))
 
-# A game server written in Ruby aiming to target the 2006 era of the popular MMORPG, RuneScape.
+# A game server written in Ruby aiming to target the 2005 era of the popular MMORPG, RuneScape.
 #
 # @title rune.rb
 # @author Patrick W.

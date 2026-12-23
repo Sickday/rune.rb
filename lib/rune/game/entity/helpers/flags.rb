@@ -17,7 +17,6 @@ module Rune::Game::Entity::Helpers::Flags
       @position[:current] = @profile.location.to_position
       @movement[:type] = :TELEPORT
       @flags[:teleport?] = true
-      @flags[:region?] = true
     when :level_up
       if @profile.stats.level_up?
         level_info = @profile.stats.level_up
@@ -89,7 +88,7 @@ module Rune::Game::Entity::Helpers::Flags
       @appearance.to_head(assets[:head_icon] <= 7 && assets[:head_icon] >= -1 ? assets[:head_icon] : 0)
       @flags[:looks?] = true
     when :region
-      @regional = @position[:current].regional
+      @regional = @position.current.regional
       @flags[:region?] = true
     when :looks
       @flags[:looks?] = true

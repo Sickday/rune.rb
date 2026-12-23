@@ -1,15 +1,16 @@
 module Rune::Network::Providers
   require 'socket'
-  
+
   # A network server that uses the ruby standard library.
   class RubyServer
     include Rune::Core::Identifiable
     include Rune::Logger::Logging
 
     # Constructs a new RubyServer instance.
-    def initialize
-      @host = Rune::Network::Service.server.host
-      @port = Rune::Network::Service.server.port
+    def initialize(host, port, line)
+      @host = host
+      @port = port
+      @line = line
       @server = TCPServer.new(@host, @port)
       @server.setsockopt(Socket::SOL_SOCKET, Socket::SO_REUSEADDR, true)
       @clients = {}
@@ -58,7 +59,7 @@ module Rune::Network::Providers
       socket = @server.accept_nonblock(exception: false)
       return unless socket.is_a?(TCPSocket)
 
-      @clients[socket] = Rune::Network::Client.new(socket)
+      @clients[socket] = Rune::Network::Client.new(socket, @line)
       accept
     end
 
@@ -88,7 +89,7 @@ module Rune::Network::Providers
         next if @clients[socket].closed? || socket.nil?
 
         @clients[socket].receive_data
-        next if %i[connected login ondemand ready].include?(@clients[socket].metadata[:stage])
+        next if %i[connected login jaggrab on_demand ready].include?(@clients[socket].metadata[:stage])
 
         @clients[socket].metadata[:stage] = :ready
       end
@@ -98,7 +99,20 @@ module Rune::Network::Providers
   end
 
   PureRubyServer = Dry::Container::Namespace.new('server') do
-    register('instance', Rune::Network::Providers::RubyServer.new)
+    game_instance = Rune::Network::Providers::RubyServer.new(
+      Rune::Network::Service.game_server.host,
+      Rune::Network::Service.game_server.port,
+      false
+    )
+
+    jaggrab_instance = Rune::Network::Providers::RubyServer.new(
+      Rune::Network::Service.jaggrab_server.host,
+      Rune::Network::Service.jaggrab_server.port,
+      true
+    )
+
+    register('game.instance', game_instance)
+    register('jaggrab.instance', jaggrab_instance)
   end
 end
 

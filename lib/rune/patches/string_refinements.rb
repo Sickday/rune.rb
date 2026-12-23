@@ -14,15 +14,15 @@ module Rune::Patches::StringRefinements
     end
 
     def decode_u8_add
-      self.decode_u8 - 128
+      (self.decode_u8 - 128) & 0xFF
     end
 
     def decode_u8_sub
-      self.decode_u8 + 128
+      (128 - self.decode_u8) & 0xFF
     end
 
     def decode_u8_negate
-      -(self.decode_u8)
+      -(self.decode_u8) & 0xFF
     end
 
     def decode_i8
@@ -44,15 +44,15 @@ module Rune::Patches::StringRefinements
     end
 
     def decode_u16le_add
-      (self.decode_u8 + 128) | self.decode_u8 << 8
+      ((self.decode_u8 + 128) & 0xFF) | self.decode_u8 << 8
     end
 
     def decode_u16le_sub
-      (128 - self.decode_u8) | self.decode_u8 << 8
+      ((128 - self.decode_u8) & 0xFF) | self.decode_u8 << 8
     end
 
     def decode_u16le_negate
-      (-self.decode_u8) | self.decode_u8 << 8
+      ((-self.decode_u8) & 0xFF) | self.decode_u8 << 8
     end
 
     def decode_i16be

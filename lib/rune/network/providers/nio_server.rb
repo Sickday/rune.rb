@@ -8,9 +8,10 @@ module Rune::Network::Providers
     include Rune::Logger::Logging
 
     # Constructs a new NIOServer object.
-    def initialize
-      @host = Rune::Network.service.config.server.host
-      @port = Rune::Network.service.config.server.port
+    def initialize(host, port, line)
+      @host = host
+      @port = port
+      @line = line
       @clients = {}
 
       @socket = TCPServer.new(@host, @port)
@@ -83,7 +84,7 @@ module Rune::Network::Providers
       socket = @socket.accept_nonblock(exception: false)
       return unless socket.is_a?(TCPSocket)
 
-      client = Rune::Network::Client.new(socket)
+      client = Rune::Network::Client.new(socket, @line)
       @clients[socket] = client
       @selector.register(socket, :r).value = lambda do
         client.metadata[:stage] = :ready unless client.closed? || %i[connected login ready].include?(client.metadata[:stage])
@@ -95,7 +96,20 @@ module Rune::Network::Providers
   end
 
   NIOServer = Dry::Container::Namespace.new('server') do
-    register('instance', NioServer.new)
+    game_instance = NioServer.new(
+      Rune::Network::Service.game_server.host,
+      Rune::Network::Service.game_server.port,
+      false
+    )
+
+    jaggrab_instance = NioServer.new(
+      Rune::Network::Service.jaggrab_server.host,
+      Rune::Network::Service.jaggrab_server.port,
+      true
+    )
+
+    register('game.instance', game_instance)
+    register('jaggrab.instance', jaggrab_instance)
   end
 end
 

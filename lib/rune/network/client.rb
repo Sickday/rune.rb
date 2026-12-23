@@ -52,24 +52,25 @@ module Rune::Network
 
     # Constructs a new Client instance.
     # @param socket [TCPSocket] the socket to bind to the client.
-    def initialize(socket)
+    def initialize(socket, line)
       @socket = socket
       @socket.setsockopt(Socket::IPPROTO_TCP, Socket::TCP_NODELAY, true)
       @buffer = String.new
       @channel = Rune::Network::Channel.new
       @ciphers = {}
-      @metadata = { ip: @socket.peeraddr[3],
-                    port: @socket.peeraddr[1],
-                    idle: nil,
-                    stage: :connected,
-                    duration: {
-                      start: Time.now,
-                      time: Process.clock_gettime(Process::CLOCK_MONOTONIC)
-                    },
-                    closed: false,
-                    session: {
-                      id: rand(1 << 32)
-                    }
+      @metadata = {
+        ip: @socket.peeraddr[3],
+        port: @socket.peeraddr[1],
+        idle: nil,
+        stage: line ? :jaggrab : :connected,
+        duration: {
+          start: Time.now,
+          time: Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        },
+        closed: false,
+        session: {
+          id: rand(1 << 32)
+        }
       }
     ensure
       info "#{signature} connected."
@@ -78,17 +79,7 @@ module Rune::Network
     # Update the Client state.
     def update
       closed? ? return : receive_data
-
-      case @metadata[:stage]
-      when :connected then decode_connection(@buffer) unless @buffer.empty?
-      when :login then decode_login(@buffer) unless @buffer.empty?
-      when :ready
-        @channel.read_packets(@buffer)
-        @channel.inbox.each { _1.decode(@context) }
-        @channel.inbox.clear
-      when :idle then idle
-      else disconnect
-      end
+      update_client
     rescue SocketError => e
       error "(#{signature}) A socket error occurred while updating client! #{e.message}"
       error "(#{signature}) #{e.backtrace&.join("\n")}"
@@ -108,8 +99,10 @@ module Rune::Network
 
     # Writes data directly to the socket in a non-blocking manner. Errors are propagated to the caller.
     # @param data [String] the data to write to the socket.
-    def send_data(data = '')
+    def send_data(data)
       @socket.write_nonblock(data)
+    rescue IO::EAGAINWaitWritable
+      retry
     rescue IOError
       close(reason: :io_error)
     rescue Errno::ECONNRESET, Errno::EPIPE
@@ -124,6 +117,30 @@ module Rune::Network
       close(reason: :io_error)
     rescue Errno::ECONNRESET, Errno::EPIPE
       close(reason: :connection_reset)
+    end
+
+    def process_lines(lines = read_buffer_lines)
+      line = lines.first
+      return unless line =~ %r{^JAGGRAB /(.*)$}
+
+      path = fix_path(::Regexp.last_match(1))
+      info "(#{@metadata[:ip]}) Serving '#{path}' for #{Rune::Cache.service.config.version} via JAGGRAB"
+
+      if path == 'crc'
+        crc_table = Rune::Cache.service['cache.file_system'].get_crc_table
+        send_data(crc_table)
+      elsif Rune::Network::JAGGRAB_INDICIES.include?(path)
+        index = Rune::Network::JAGGRAB_INDICIES[path]
+        file_descriptor = Rune::Cache::FileDescriptor.new(0, index)
+        send_data(Rune::Cache.service['cache.file_system'].get_file(file_descriptor))
+      end
+
+      process_lines(lines[1..-1]) unless lines.empty?
+    end
+
+    def fix_path(path)
+      match = Rune::Network::JAGGRAB_PATHS.find { |k, _| path =~ k }
+      match ? match[1] : path
     end
 
     # Flushes all outbound data to the client's socket.
@@ -146,6 +163,8 @@ module Rune::Network
 
       case reason
       when :logout then info "(#{@metadata[:ip]}) logged out."
+      when :login then info "(#{@metadata[:ip]}) disconnected due to an error during login."
+      when :full then info "(#{@metadata[:ip]}) disconnected due to a full world service."
       when :authentication then warn "(#{@metadata[:ip]}) disconnected during authentication."
       when :io_error then warn "(#{@metadata[:ip]}) disconnected due to IO error."
       when :handshake then warn "(#{@metadata[:ip]}) disconnected during handshake."
@@ -156,11 +175,10 @@ module Rune::Network
       else warn "(#{@metadata[:ip]}) disconnected for reason: #{reason}"
       end
 
-      @socket.write_nonblock(@channel.build_packet(:Logout, nil).pack)
-      @socket.close
+      write_logout
       @metadata[:stage] = :logged_out
     ensure
-
+      @socket.close
       @metadata[:closed] = true
     end
 
@@ -207,6 +225,9 @@ module Rune::Network
         when :GAME_ONLINE
           send_data(0.encode_u8) # This is used for things that may inquire the current online count of the players. 0 should be replaced with something like Rune['world.player_count']
           disconnect(reason: :handshake)
+        when :GAME_ONDEMAND
+          send_data(0.encode_u64be)
+          @metadata[:stage] = :on_demand
         when :GAME_LOGIN, :GAME_RECONNECT
           info "(#{@metadata[:ip]}) Login Request"
 
@@ -274,7 +295,6 @@ module Rune::Network
             outbox_cipher.srand(outbox_seed)
           end
 
-
           @channel.init_ciphers(inbox_cipher, outbox_cipher)
           info "(#{@metadata[:ip]}) Creating context for #{@metadata[:session][:username]}"
           Rune::Game.service['game.world'].receive(self)
@@ -297,6 +317,65 @@ module Rune::Network
 
       warn "(#{@metadata[:ip]}) encountered an error while decoding login: #{e.inspect}"
       warn "(#{@metadata[:ip]}) #{e.backtrace.join("\n")}"
+    end
+
+    private
+
+    def write_logout
+      return if @socket.closed?
+
+      @socket.write_nonblock(@channel.build_packet(:Logout, nil).pack)
+    rescue IO::EAGAINWaitWritable, Errno::ECONNRESET, Errno::EPIPE
+      debug "Socket closed before logout could be written."
+    end
+
+    def read_buffer_lines
+      @buffer.lines.delete_if { _1 == "\n" }
+    end
+
+    def update_client
+      case @metadata[:stage]
+      when :connected then decode_connection(@buffer) unless @buffer.empty?
+      when :login then decode_login(@buffer) unless @buffer.empty?
+      when :on_demand then process_ondemand unless @buffer.empty?
+      when :jaggrab then process_lines unless @buffer.empty?
+      when :ready
+        @channel.read_packets(@buffer)
+        @channel.inbox.each { _1.decode(@context) }
+        @channel.inbox.clear
+      when :idle then idle
+      else
+        disconnect
+      end
+    end
+
+    def process_ondemand
+      cache_id = @buffer.decode_u8
+      file_id = @buffer.decode_u16be
+      _priority = @buffer.decode_u8
+
+      file_descriptor = Rune::Cache::FileDescriptor.new(cache_id + 1, file_id)
+      data = Rune::Cache.service['cache.file_system'].get_file(file_descriptor)
+      total_size = data.size
+      rounded_size = total_size
+      rounded_size += 1 while rounded_size % 500 != 0
+      blocks = rounded_size / 500
+      sent_bytes = 0
+
+      blocks.times do |i|
+        block_size = total_size - sent_bytes
+        block_size = 500 if block_size > 500
+
+        buff = String.new
+        buff << cache_id.encode_u8
+        buff << file_id.encode_u16be
+        buff << total_size.encode_u16be
+        buff << i.encode_u8
+        buff << data.slice(sent_bytes, block_size)
+
+        sent_bytes += block_size
+        send_data(buff)
+      end
     end
   end
 end

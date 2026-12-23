@@ -4,7 +4,7 @@ module Rune::Protocol
     setting :version, reader: true, default: ENV['TARGET_VERSION']&.to_i || 317
 
     # Prepares the {Rune::Protocol::Service}.
-    def prepare
+    def prepare(options)
       super
       # Load Incoming Packets
       Dir["#{File.dirname(__FILE__)}/rs#{config.version}/decoders/*.rb"].each { |file| load(file) }

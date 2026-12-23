@@ -11,22 +11,7 @@ services:
       - "rune-cache:/opt/rune/cache"
     ports:
       - "${RRB_GAME_PORT}:43594"
-    restart: unless-stopped
-
-  update-server:
-    build:
-      context: .
-      dockerfile: .docker/Ruby.Dockerfile
-      target: update_server
-    container_name: "rune-update-server-${RRB_RELEASE_VERSION}"
-    environment:
-      TARGET_VERSION: ${RRB_RELEASE_VERSION}
-    volumes:
-      - "rune-cache:/opt/rune/cache"
-    ports:
       - "${RRB_JAGGRAB_PORT}:43595"
-      - "${RRB_ONDEMAND_PORT}:43596"
-      - "${RRB_HTTP_PORT}:8080"
     restart: unless-stopped
 
   database:

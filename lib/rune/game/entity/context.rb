@@ -46,7 +46,8 @@ module Rune::Game::Entity
     end
 
     # Performs a series of tasks associated with deserializing and saving player information to relevant datastores.
-    def logout
+    def logout(disconnect: false)
+
       # Dump the inventory database
       @profile.items.save_inventory(@inventory[:container].data)
 
@@ -63,7 +64,7 @@ module Rune::Game::Entity
       #@profile.attributes.post_session(@client.ip)
 
       # Write the actual logout.
-      @client.disconnect(reason: :logout)
+      @client.disconnect(reason: :logout) if disconnect
     end
 
     # Performs a series of task related with constructing and initializing a context's data and attaching the context to the <@world> instance.
@@ -74,6 +75,7 @@ module Rune::Game::Entity
       load_commands
       load_chat
       load_skills
+      update(:region)
 
       @inventory = @profile.items.load_inventory(initial: first_login)
       @equipment = @profile.items.load_equipment(initial: first_login)
@@ -118,6 +120,11 @@ module Rune::Game::Entity
 
     # Dispatches a {ContextSynchronizationPacket} to the <@client>. If a region change is needed, a {CenterRegionPacket} is written before the {ContextSynchronizationPacket}.
     def sync
+      if @client.closed?
+        logout(disconnect: false)
+        return
+      end
+
       looks.generate(@appearance, @equipment, @name_hash, self) if looks_update?
       state.generate(@flags, self) if state_update?
 
@@ -125,9 +132,9 @@ module Rune::Game::Entity
       move
 
       @client.channel.write_packets([].tap do |bundle|
-        bundle << { type: :CenterRegion, data: @position.current.regional } if @flags[:region?]
+        bundle << { type: :LoadCenterRegion, data: @regional } if @flags[:region?]
         bundle << { type: :ContextSynchronization, data: self }
-        bundle << { type: :ResetCamera, data: self }
+        # bundle << { type: :ResetCamera, data: self }
       end)
     ensure
       reset_flags

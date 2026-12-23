@@ -15,6 +15,7 @@ module Rune
     module Entity
       autoload :Context,              'rune/game/entity/context'
       autoload :Mob,                  'rune/game/entity/mob'
+      autoload :List,                 'rune/game/entity/list'
       autoload :Animation,            'rune/game/entity/models/animation'
       autoload :Command,              'rune/game/entity/models/command'
       autoload :Graphic,              'rune/game/entity/models/graphic'

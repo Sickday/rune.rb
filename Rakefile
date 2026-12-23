@@ -3,7 +3,6 @@ require 'rake/testtask'
 require 'bundler/setup'
 require 'rspec/core/rake_task'
 
-
 namespace :rune do
   task :init do
     require_relative 'lib/rune'
@@ -14,15 +13,6 @@ namespace :rune do
     Pry.start
   end
 
-  desc 'Starts and instance of the update server.'
-  task update_server: %i[rune:init] do
-    Signal.trap('INT') { Rune::Cache.service.stop }
-    Signal.trap('TERM') { Rune::Cache.service.stop }
-
-    Rune::Cache.service.prepare
-    Rune::Cache.service.start
-  end
-
   desc 'Starts an instance of the game server.'
   task game_server: %i[rune:init] do
     Signal.trap('INT') { Rune.controller.stop }
@@ -31,7 +21,8 @@ namespace :rune do
     Rune.controller.prepare
 
     loop do
-      Rune::Network.service['server.instance'].listen
+      Rune::Network.service['server.game.instance'].listen
+      Rune::Network.service['server.jaggrab.instance'].listen
       Rune::Game.service['game.world'].process
     end
   end

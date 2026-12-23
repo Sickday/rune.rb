@@ -16,8 +16,8 @@ module Rune::Game
 
     # Called when a new World Instance is created
     def initialize
-      @players = SortedSet.new
-      @mobs = Array.new
+      @players = Rune::Game::Entity::List.new
+      @mobs = Rune::Game::Entity::List.new
       @events = Rune::Game::EventStack.new
       setup_tick
     end
@@ -46,15 +46,19 @@ module Rune::Game
         first_login = true
       end
 
-      idx = @players.length.zero? ? 0 : (@players.length - 1)
-
-      ctx = Rune::Game::Entity::Context.new(client, profile)
-      ctx.attach_to(self, idx)
-      ctx.login(first_login)
-
-      @players << ctx
+      idx = @players.free_index
+      if idx.nil?
+        error "No free slots available! Rejecting new player."
+        client.disconnect(reason: :full)
+      else
+        ctx = Rune::Game::Entity::Context.new(client, profile)
+        ctx.attach_to(self, idx)
+        ctx.login(first_login)
+        @players[idx] = ctx
+      end
     rescue IndexError => e
       warn "An error occurred while receiving profile!", e.message
+      client.disconnect(reason: :login)
     end
 
     # Removes a context mob from the Instance#entities hash, then calls Context#logout on the specified mob to ensure a logout is performed.
@@ -75,10 +79,7 @@ module Rune::Game
 
     def shutdown
       # release all contexts
-      @players.each do |context|
-        context.logout
-        release(context)
-      end
+      @players.each { |context| context.logout(disconnect: true) }
 
       @scheduler.shutdown
       # Rune::World::Instance.dump(self)

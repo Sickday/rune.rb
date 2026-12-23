@@ -7,15 +7,25 @@ module Rune
   # Main controller service
   class Controller < Rune::Core::Service
 
-    # Prepares all systems for runtime.
-    def prepare
-      #Dotenv.load!('.env')
+    def options(options = {})
+      {
+        cache: { run: true },
+        network: { run: true },
+        database: { run: true },
+        game: { run: true },
+        proto: { run: true }
+      }.merge(options)
+    end
 
-      Rune::Cache.service.prepare
-      Rune::Network.service.prepare
-      Rune::Database.service.prepare
-      Rune::Game.service.prepare
-      Rune::Protocol.service.prepare
+    # Prepares all systems for runtime.
+    def prepare(opt = options({}))
+      # Dotenv.load!('.env')
+
+      Rune::Cache.service.prepare(opt[:cache]) if opt[:cache][:run]
+      Rune::Network.service.prepare(opt[:network]) if opt[:network][:run]
+      Rune::Database.service.prepare(opt[:database]) if opt[:database][:run]
+      Rune::Game.service.prepare(opt[:game]) if opt[:game][:run]
+      Rune::Protocol.service.prepare(opt[:proto]) if opt[:proto][:run]
     end
 
     # Immediately starts a shutdown of all systems and breaks the game loop.

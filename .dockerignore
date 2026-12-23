@@ -1,0 +1,10 @@
+.git
+.bundle
+.devenv
+.direnv
+.idea
+.vscode
+*.env*
+coverage
+logs
+vendor

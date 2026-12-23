@@ -14,7 +14,7 @@ module Rune::Core
     end
 
     # Prepares the service for use. Providers are loaded and imported based on the configuration.
-    def prepare
+    def prepare(options)
       info "Preparing #{@name} service."
 
       # Determine directory based on the class of the current instance

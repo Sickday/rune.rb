@@ -14,17 +14,15 @@ module Rune::Protocol::Decoders
       debug "Received movement packet: #{@operation_code}"
       len = length
       len -= 14 if @operation_code == 248
-
       steps = (len - 5) / 2
-      return unless steps.positive?
-
       path = []
       first_x = @buffer.decode_u16le_add
+
       steps.times do |itr|
-        path[itr] ||= [@buffer.decode_u8, @buffer.decode_u8]
+        path[itr] ||= [@buffer.decode_i8, @buffer.decode_i8]
       end
 
-      first_y = @buffer.decode_u16be
+      first_y = @buffer.decode_u16le
       context.movement[:running] = @buffer.decode_u8_negate == 1
 
       positions = []

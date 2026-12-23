@@ -5,7 +5,7 @@ module Rune::Database
       setting :adapter, default: ENV['RRB_DB_ADAPTER'] || 'sqlite'
     end
 
-    def prepare
+    def prepare(options)
       super
       case config.database.adapter
       when 'pg', 'postgres', 'postgresql' then import Rune::Database::Providers::PostgreSQL

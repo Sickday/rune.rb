@@ -13,7 +13,7 @@ module Rune::Protocol::Decoders
     id = @buffer.decode_u16be
     debug "[Button:] User #{context.profile.username.capitalize}, ButtonId #{id}"
     case id
-    when 2458 then context.logout
+    when 2458 then context.logout(disconnect: true)
     when 3651 then context.client.channel.write_packet({ type: :ClearInterfacesPacket }, context.client)
     else err "Unhandled button! ID: #{id}"
     end

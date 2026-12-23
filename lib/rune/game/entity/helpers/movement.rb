@@ -31,7 +31,6 @@ module Rune::Game::Entity::Helpers::Movement
   def clear_waypoints
     @movement[:waypoints][:next]&.clear
     @movement[:waypoints][:previous]&.clear
-    reset_movement
   end
 
   # Teleports the Mob to a new position.
@@ -39,16 +38,16 @@ module Rune::Game::Entity::Helpers::Movement
   def teleport(to)
     clear_waypoints
     update(:teleport, to: to)
+    update(:region)
   end
 
   # Pushes a path to the queue
   # @param path [Array] an array of positions that make up the path
   def push_path(path)
     log "Adding path: #{path.inspect}"
-    push_primary_step(path.shift) if @movement[:waypoints][:next].size.zero?
-    path.each do |position|
-      push_step(position)
-    end
+    clear_waypoints unless @movement[:waypoints][:next].empty?
+    push_primary_step(path.shift)
+    path.each {|position| push_step(position)}
   end
 
   # The number of waypoints left in the movement path
@@ -69,6 +68,8 @@ module Rune::Game::Entity::Helpers::Movement
 
   # Pulse through the queue
   def move
+    update(:region) if region_change?
+
     directions = [Rune::Game::Map::DIRECTIONS[:NONE],
                   Rune::Game::Map::DIRECTIONS[:NONE]]
 
@@ -79,7 +80,7 @@ module Rune::Game::Entity::Helpers::Movement
     info "Got point #{next_point&.inspect}" unless next_point.nil?
 
     unless next_point.nil?
-      directions[0] = Rune::Game::Map::Direction.between(@position[:current], next_point)
+      directions[0] = Rune::Game::Map::Direction.between(@position.current, next_point)
       info "Worked out 1st direction to be #{Rune::Game::Map::DIRECTIONS.key(directions.first)}"
 
       # Handle collision here
@@ -88,12 +89,12 @@ module Rune::Game::Entity::Helpers::Movement
       # Set the direction
       @movement[:directions][:primary] = directions[0]
       # Ensure the previous position is re-assigned if there was no initial movement (indicating we're starting a path)
-      @position[:previous] = @position[:current] if @movement[:type] == :NONE
+      @position.previous = @position.current if @movement[:type] == :NONE
       #@position[:current].move(Rune::Game::Map::X_DELTAS[directions[0]], Rune::Game::Map::Y_DELTAS[directions[0]])
-      @position[:current] = next_point
+      @position.current = next_point
       @movement[:type] = :WALK
 
-      info "Updated Pos to #{@position[:current].inspect}"
+      info "Updated Pos to #{@position.current.inspect}"
     end
   end
 
@@ -110,7 +111,7 @@ module Rune::Game::Entity::Helpers::Movement
   def push_step(position)
     # Get the next position
     current = @movement[:waypoints][:next].last
-    current ||= @position[:current]
+    current ||= @position.current
     info "Current step: #{current.inspect}"
     push_forward_step(current, position)
   end
@@ -119,9 +120,9 @@ module Rune::Game::Entity::Helpers::Movement
   # @param current_step [Rune::Game::Map::Position] the current position
   # @param next_step [Rune::Game::Map::Position] the next position
   def push_forward_step(current_step, next_step)
-    height = next_step[:z]
-    delta_x = next_step[:x] - current_step[:x]
-    delta_y = next_step[:y] - current_step[:y]
+    height = next_step.z
+    delta_x = next_step.x - current_step.x
+    delta_y = next_step.y - current_step.y
 
     # region_manager = @player.world[:region_manager]
     # region = region_manager.region_for_position(current_step)
@@ -143,17 +144,17 @@ module Rune::Game::Entity::Helpers::Movement
         delta_y -= 1
       end
 
-      step = Rune::Game::Map::Position.new((next_step[:x] - delta_x), (next_step[:y] - delta_y), height)
+      step = Rune::Game::Map::Position.new((next_step.x - delta_x), (next_step.y - delta_y), height)
       info "Added step #{itr} #{step.inspect}"
       @movement[:waypoints][:next] << step
     end
   end
 
-  # Checks if there should be a Metas::CenterRegionMessage should be sent to update the context's region
+  # Checks if there should be a RegionLoadMessage should be sent to tell the client to load a new region
   def region_change?
-    delta_x = @position[:current].x - @position[:previous].x
-    delta_y = @position[:current].y - @position[:previous].y
-    delta_x < 16 || delta_x >= 86 || delta_y < 16 || delta_y >= 88
+    delta_x = @position.current.x - (@regional.x * 8)
+    delta_y = @position.current.y - (@regional.y * 8)
+    delta_x < 16 || delta_x >= 88 || delta_y < 16 || delta_y >= 88
   end
 
   # The size of the queue

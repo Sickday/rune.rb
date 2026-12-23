@@ -5,10 +5,8 @@ module Rune::Protocol::Encoders
     # @param data [Hash] data containing the members value and player index which will be written to the message.
     def initialize(data)
       super('', op_code: 249, type: :FIXED)
-      @buffer << data[:members]
-                   .encode_u8_add
-      @buffer << data[:index]
-                   .encode_u16le_add
+      @buffer << data[:members].encode_u8_add
+      @buffer << data[:index].encode_u16le_add
     end
   end
 end

@@ -8,8 +8,8 @@ module Rune::Game::Map
       # @param first [Position] the first Position
       # @param second [Position] the second Position
       def between(first, second)
-        Direction.from_delta(((second[:y] - first[:y]) <=> 0),
-                             ((second[:x] - first[:x]) <=> 0))
+        Direction.from_delta(((second.y - first.y) <=> 0),
+                             ((second.x - first.x) <=> 0))
       end
 
       # Returns a direction from deltas between x and y coordinates

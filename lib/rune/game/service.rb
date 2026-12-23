@@ -9,7 +9,7 @@ module Rune::Game
       setting :max_mobs,     default: ENV['RRB_GAME_MAX_MOBS']&.to_i || 255
     end
 
-    def prepare
+    def prepare(options)
       register('game.world', Rune::Game::World.new)
     end
 

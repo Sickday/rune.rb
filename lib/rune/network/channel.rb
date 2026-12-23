@@ -29,7 +29,7 @@ module Rune::Network
     # @param outbox [Rune::Protocol::RubyISAAC] the outbox cipher
     def init_ciphers(inbox, outbox)
       @ciphers[:inbox] = inbox
-      @ciphers[:outbox] =  outbox
+      @ciphers[:outbox] = outbox
     end
 
     # Composes a packet from the specified parameters and sends it to the client.
@@ -75,9 +75,7 @@ module Rune::Network
       if type == :RAW
         Rune::Network::Packet.new(data, op_code: -1, type: :RAW)
       elsif Rune::Protocol.service['protocol.encoders'].key?(type)
-        pkt = Rune::Protocol.service['protocol.encoders'][type].new(data)
-        pkt.operation_code += @ciphers[:outbox].rand32
-        return pkt
+        return Rune::Protocol.service['protocol.encoders'][type].new(data)
       else
         raise "Unable to build unknown packet type: #{type} for protocol: #{Rune::Protocol::Service.version}"
       end
@@ -89,8 +87,7 @@ module Rune::Network
     # @param data [Rune::Protocol::Buffer] the buffer to read from.
     # @return [Array] an array containing the data buffer and the parsed packet.
     def read_packet(data)
-      op_code = (data.decode_u8 - @ciphers[:inbox].rand32) & 0xff
-
+      op_code = data.decode_u8 & 0xff
       if Rune::Protocol.service['protocol.packet_lengths'].member?(op_code)
         length = Rune::Protocol.service['protocol.packet_lengths'][op_code]
         is_variable_length = length.negative?
