@@ -11,7 +11,7 @@ module Rune::Protocol::Decoders
   # Parses the CommandPacket
   # @param context [Rune::Game::Entity::Context] the context to decode for
   def decode(context)
-    command_string = decode(type: :string).split(' ')
+    command_string = decode_tstring.split(' ')
     label = command_string.shift
 
     log "Parsing command: #{label}"
@@ -19,9 +19,7 @@ module Rune::Protocol::Decoders
     if command
       command.new({ context: context, world: context.world, message: self, command: command_string })
     else
-      context.client.channel.write_packets([].tap do |bundle|
-        bundle << { type: :SystemTextPacket, data: { message: "Could not decode Command: #{label.capitalize}" } }
-      end)
+      context.client.write_packets([{ type: :SystemTextPacket, data: { message: "Could not decode Command: #{label.capitalize}" } }])
     end
   end
   end

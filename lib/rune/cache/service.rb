@@ -5,7 +5,7 @@ module Rune::Cache
     setting :path, reader: true, default: ENV['CACHE_PATH'] || 'cache'
 
     def prepare(options)
-      register('cache.file_system', Rune::Cache::FileSystem.new("#{config.path}/#{config.version}/"))
+      register('cache.file_system', Rune::Cache::FileSystem.new("#{config.path}/"))
       super
     end
 

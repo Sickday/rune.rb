@@ -45,6 +45,31 @@ namespace :database do
   end
 end
 
+namespace :rsa do
+  OUTPUT_DIR = "data/priv"
+  KEY_SIZE = 1024 # We can't go higher than this unfortunately :(
+
+  task :generate do
+    require 'openssl'
+
+    pkey = OpenSSL::PKey::RSA.new(KEY_SIZE)
+
+    FileUtils.mkdir_p(OUTPUT_DIR) unless Dir.exist?(OUTPUT_DIR)
+    File.binwrite("#{OUTPUT_DIR}/server.pem", pkey.to_pem)
+    File.binwrite("#{OUTPUT_DIR}/client.key", "#{pkey.n}\n#{pkey.e}\n")
+
+    puts "Generated key:\nModulus: #{pkey.n}\nExponent: #{pkey.e}"
+  end
+
+  task :clear do
+    if Dir.exist?(OUTPUT_DIR)
+      FileUtils.rm_rf(OUTPUT_DIR)
+    end
+
+    puts 'Cleared RSA directories.'
+  end
+end
+
 namespace :test do
 
   desc 'Runs all tests in the "test/" folder using Minitest.'
