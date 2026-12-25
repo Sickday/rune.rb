@@ -5,6 +5,13 @@ module Rune::Network
       setting :type, default: ENV['BACKEND_TYPE'] || 'ruby'
     end
 
+
+    setting :rsa, reader: true do
+      setting :path, default: ENV['RSA_PATH'] || 'data/priv'
+      setting :key, default: File.join(ENV['RSA_PATH'] || 'data/priv', 'server.pem'),
+              constructor: ->(path) { OpenSSL::PKey::RSA.new(File.read(path)) if File.file?(path) }
+    end
+
     setting :game_server, reader: true do
       setting :host, default: ENV['GAME_HOST'] || '0.0.0.0'
       setting :port, default: ENV['GAME_PORT'] || 43_594
@@ -16,14 +23,10 @@ module Rune::Network
     end
 
     setting :poll, reader: true do
-      setting :backend, default: ENV['GAME_SERVER_POLL_LIB'] || if RUBY_ENGINE == 'jruby'
-                                                                  :java
-                                                                else
-                                                                  case Gem::Platform.local.os
-                                                                  when /darwin/ then :kqueue
-                                                                  when /linux/ then :epoll
-                                                                  else :ruby
-                                                                  end
+      setting :backend, default: ENV['GAME_SERVER_POLL_LIB'] || case Gem::Platform.local.os
+                                                                when /darwin/ then :kqueue
+                                                                when /linux/ then :epoll
+                                                                else :ruby
                                                                 end
       setting :interval, default: ENV['GAME_SERVER_POLL_INTERVAL']&.to_f || 0.001
     end

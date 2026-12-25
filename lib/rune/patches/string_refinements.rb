@@ -1,8 +1,6 @@
 module Rune::Patches::StringRefinements
   refine String do
 
-
-
     def ubytes; self.unpack('C*'); end
 
     def ibytes; self.unpack('c*'); end
@@ -117,6 +115,10 @@ module Rune::Patches::StringRefinements
       self
         .slice!(0, 8)
         .unpack1('q<')
+    end
+
+    def decode_smart
+      self.getbyte(0) < 128 ? self.decode_u8 : self.decode_u16be - 32_768
     end
 
     def decode_tstring

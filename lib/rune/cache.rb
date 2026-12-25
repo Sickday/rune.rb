@@ -51,11 +51,25 @@ module Rune
       /^wordenc/ => 'wordenc'
     }.freeze
 
+    autoload :Archive,            'rune/cache/archive'
     autoload :Bzip2,              'rune/cache/bzip2'
+    autoload :Decoder,            'rune/cache/decoder'
+    autoload :Definitions,        'rune/cache/definitions'
     autoload :FileDescriptor,     'rune/cache/file_descriptor'
     autoload :FileSystem,         'rune/cache/file_system'
     autoload :Index,              'rune/cache/index'
     autoload :Service,            'rune/cache/service'
+
+    module Definitions
+      autoload :Item,             'rune/cache/definitions/item'
+      autoload :NPC,              'rune/cache/definitions/npc'
+      autoload :Loc,              'rune/cache/definitions/loc'
+    end
+
+    module Map
+      autoload :Index,            'rune/cache/map/index'
+      autoload :Square,           'rune/cache/map/square'
+    end
 
     # The Cache service.
     # @return [Rune::Cache::Service] the cache service.

@@ -64,7 +64,6 @@ module Rune
     }.freeze
 
     autoload :BitString,            'rune/protocol/bitstring'
-    autoload :RubyISAAC,            'rune/protocol/ruby_isaac'
     autoload :Service,              'rune/protocol/service'
 
     # The Protocol Service

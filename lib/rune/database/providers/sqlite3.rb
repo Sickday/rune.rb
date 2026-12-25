@@ -5,21 +5,13 @@ module Rune::Database::Providers
     extend Rune::Logger::Logging
 
     begin
-      if RUBY_ENGINE == 'jruby'
-        require 'jdbc/sqlite3'
-      else
         require 'sqlite3'
-      end
     rescue LoadError
-      if RUBY_ENGINE == 'jruby'
-        error 'Unable to load the `jdbc-sqlite3` gem. Install it using `gem install jdbc-sqlite3`, then retry this command.'
-      else
-        error 'Unable to load the `sqlite3` gem. Install it using `gem install sqlite3`, then retry this command.'
-      end
+      error 'Unable to load the `sqlite3` gem. Install it using `gem install sqlite3`, then retry this command.'
       exit
     end
 
-    connection_prefix = RUBY_ENGINE == 'jruby' ? 'jdbc:sqlite:' : 'sqlite://'
+    connection_prefix = 'sqlite://'
 
     register(
       'players',

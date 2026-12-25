@@ -12,7 +12,7 @@ module Rune::Game
     # @param amount [Integer] the initial amount of the stack.
     def initialize(id, amount = 1)
       @id = id
-      @definition = Rune::Database::Models::Item[id == -1 ? 0 : id]
+      @definition = Rune::Cache.service['cache.definitions.item'][id == -1 ? 0 : id]
       @size = amount
     end
 

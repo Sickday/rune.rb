@@ -4,7 +4,7 @@ module Rune::Network
     include Rune::Core::Identifiable
     include Rune::Logger::Logging
 
-    include PRNG unless RUBY_ENGINE == 'jruby'
+    include PRNG
 
     using Rune::Patches::IntegerRefinements
     using Rune::Patches::StringRefinements
@@ -37,7 +37,7 @@ module Rune::Network
     # @param client [Rune::Network::Client] the client to send the packet to.
     def write_packet(packet, client)
       packet = build_packet(packet[:type], packet[:data])
-      client.send_data(packet.pack)
+      client.send_data(seal(packet))
     end
 
     # Composes packets from the specified parameters and adds them to the outbox.
@@ -61,7 +61,7 @@ module Rune::Network
 
     # Prepares the outbox by
     def prepare_outbox
-      payload = @outbox.collect(&:pack)
+      payload = @outbox.collect { seal(_1) }
       @outbox.clear
       payload&.join
     end
@@ -81,13 +81,21 @@ module Rune::Network
       end
     end
 
+    def seal(packet)
+      data = packet.pack
+      return data if @ciphers[:outbox].nil? || packet.operation_code == -1
+
+      data.setbyte(0, (data.getbyte(0) + @ciphers[:outbox].rand32) & 0xff)
+      data
+    end
+
     private
 
     # Reads a packet from the specified buffer.
     # @param data [Rune::Protocol::Buffer] the buffer to read from.
     # @return [Array] an array containing the data buffer and the parsed packet.
     def read_packet(data)
-      op_code = data.decode_u8 & 0xff
+      op_code = (data.decode_u8 - @ciphers.fetch(:inbox).rand32) & 0xff
       if Rune::Protocol.service['protocol.packet_lengths'].member?(op_code)
         length = Rune::Protocol.service['protocol.packet_lengths'][op_code]
         is_variable_length = length.negative?

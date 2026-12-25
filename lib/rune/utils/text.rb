@@ -103,19 +103,11 @@ module Rune::Utils
       end
 
       def dump_json(data)
-        if RUBY_ENGINE == 'jruby'
-          JSON.generate(data)
-        else
-          Oj.dump(data, mode: :compat)
-        end
+        Oj.dump(data, mode: :compat)
       end
 
       def parse_json(data)
-        if RUBY_ENGINE == 'jruby'
-          JSON.parse(data)
-        else
-          Oj.load(data)
-        end
+        Oj.load(data)
       end
     end
   end

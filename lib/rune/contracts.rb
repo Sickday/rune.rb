@@ -13,6 +13,7 @@ module Rune
     autoload :HandshakeContract,             'rune/contracts/handshake_contract'
     autoload :PacketContract,                'rune/contracts/packet_contract'
     autoload :PacketOperationContract,       'rune/contracts/packet_operation_contract'
+    autoload :RSAContract,                   'rune/contracts/rsa_contract'
 
     INSTANCES = {
       connection_contract: Rune::Contracts::ConnectionContract.new,
@@ -20,12 +21,11 @@ module Rune
       data_contract: Rune::Contracts::DataContract.new,
       handshake_contract: Rune::Contracts::HandshakeContract.new,
       packet_operation_contract: Rune::Contracts::PacketOperationContract.new,
-      packet_contract: Rune::Contracts::PacketContract.new
+      packet_contract: Rune::Contracts::PacketContract.new,
+      rsa_contract: Rune::Contracts::RSAContract.new
     }.freeze
 
-    def self.[](key)
-      INSTANCES[key]
-    end
+    def self.[](key); INSTANCES[key] end
   end
 end
 

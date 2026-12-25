@@ -6,10 +6,17 @@ require 'rspec/core/rake_task'
 namespace :rune do
   task :init do
     require_relative 'lib/rune'
+
+    Signal.trap('INT') { Rune.controller.stop }
+    Signal.trap('TERM') { Rune.controller.stop }
+
+    Rune.controller.prepare
   end
 
   desc 'Starts an instance of the debug console.'
   task debug: %i[rune:init] do
+    require 'pry-coolline'
+
     Pry.start
   end
 
@@ -47,7 +54,7 @@ end
 
 namespace :rsa do
   OUTPUT_DIR = "data/priv"
-  KEY_SIZE = 1024 # We can't go higher than this unfortunately :(
+  KEY_SIZE = 0x400 # We can't go higher than this unfortunately :(
 
   task :generate do
     require 'openssl'
@@ -58,7 +65,7 @@ namespace :rsa do
     File.binwrite("#{OUTPUT_DIR}/server.pem", pkey.to_pem)
     File.binwrite("#{OUTPUT_DIR}/client.key", "#{pkey.n}\n#{pkey.e}\n")
 
-    puts "Generated key:\nModulus: #{pkey.n}\nExponent: #{pkey.e}"
+    puts "Generated key:\nmodulus=#{pkey.n}\nexponent=#{pkey.e}"
   end
 
   task :clear do

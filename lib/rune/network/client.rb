@@ -3,7 +3,7 @@ module Rune::Network
   class Client
     include Rune::Core::Identifiable
     include Rune::Logger::Logging
-    include PRNG unless RUBY_ENGINE == 'jruby'
+    include PRNG
 
     using Rune::Patches::IntegerRefinements
     using Rune::Patches::StringRefinements
@@ -250,68 +250,19 @@ module Rune::Network
     # Decodes a login request from a client.
     # @param client [Components::Network::Client] the client that will decode the request.
     def decode_login(buffer)
-      handshake = {
-        handshake_type: buffer.decode_u8,
-        handshake_size: buffer.decode_u8,
-        magic: buffer.decode_u8,
-        revision: buffer.decode_u16be, # @todo: change this to revision
-        low_memory: buffer.decode_u8.positive?,
-        crc: 9.times.inject([]) { |arr| arr << buffer.decode_u32be },
-      }
+      handshake = Rune::Contracts[:handshake_contract].call(read_handshake(buffer))
+      return reject(handshake) if handshake.failure?
 
-      handshake_result = Rune::Contracts[:handshake_contract].call(handshake)
+      block  = read_login_block(buffer)   # will decrypt the block too if there is a key
+      opened = Rune::Contracts[:rsa_contract].call(operation_code: block.decode_u8)
+      return reject(opened) if opened.failure?
 
-      if handshake_result.success?
-        _ten = buffer.decode_u8
-        @metadata[:session][:key] = SessionKey.new.read_chunks(buffer)
-        @metadata[:session][:uid] = buffer.decode_u32be
-        @metadata[:session][:username] = buffer.decode_tstring.downcase
-        @metadata[:session][:password] = buffer.decode_tstring.downcase
-        @metadata[:session][:name_hash] = Rune::Utils::Name.to_hash(@metadata[:session][:username])
+      read_session(block)
+      credentials = Rune::Contracts[:credentials_contract].call(@metadata[:session].slice(:username, :password))
+      return reject(credentials, :BAD_CREDENTIALS) if credentials.failure?
 
-        if @metadata[:session][:username].empty? || @metadata[:session][:password].empty?
-          send_data(Rune::Network::LOGIN_RESPONSES[:BAD_CREDENTIALS].encode_u8)
-          disconnect(reason: :handshake)
-          warn "(#{@metadata[:ip]}) encountered a validation error while decoding login: Username or password was empty."
-          return
-        end
-
-        credential_validation = Rune::Contracts[:credentials_contract].call(
-          username: @metadata[:session][:username],
-          password: @metadata[:session][:password]
-        )
-
-        if credential_validation.success?
-          if RUBY_ENGINE == 'jruby'
-            inbox_cipher = RubyISAAC.new(@metadata[:session][:key].session_chunks.collect { _1 })
-            outbox_cipher = RubyISAAC.new(@metadata[:session][:key].session_chunks.collect { (_1 + 50) })
-          else
-            inbox_cipher = ISAAC.new
-            inbox_seed = @metadata[:session][:key].session_chunks.collect { _1 }
-            outbox_cipher = ISAAC.new
-            outbox_seed = @metadata[:session][:key].session_chunks.collect { (_1 + 50) }
-
-            inbox_cipher.srand(inbox_seed)
-            outbox_cipher.srand(outbox_seed)
-          end
-
-          @channel.init_ciphers(inbox_cipher, outbox_cipher)
-          info "(#{@metadata[:ip]}) Creating context for #{@metadata[:session][:username]}"
-          Rune::Game.service['game.world'].receive(self)
-        else
-          error = credential_validation.errors.first
-          send_data([error.meta[:code]].pack('C'))
-          disconnect(reason: :handshake)
-
-          warn "(#{@metadata[:ip]}) encountered a validation error while decoding login: #{error.path.first} #{error.text}"
-        end
-      else
-        error_no = handshake_result.errors.first.meta[:code]
-        send_data(error_no.encode_u8)
-        disconnect(reason: :handshake)
-
-        warn "(#{@metadata[:ip]}) encountered a validation error while decoding login: #{handshake_result.errors.first.path.first} #{handshake_result.errors.first.text}"
-      end
+      seed_ciphers(@metadata[:session][:key].session_chunks)
+      Rune::Game.service['game.world'].receive(self)
     rescue StandardError => e
       disconnect(reason: :handshake)
 
@@ -324,9 +275,46 @@ module Rune::Network
     def write_logout
       return if @socket.closed?
 
-      @socket.write_nonblock(@channel.build_packet(:Logout, nil).pack)
+      @socket.write_nonblock(@channel.seal(@channel.build_packet(:Logout, nil)))
     rescue IO::EAGAINWaitWritable, Errno::ECONNRESET, Errno::EPIPE
       debug "Socket closed before logout could be written."
+    end
+
+    def reject(result, fallback = :REJECTED_SESSION)
+      err = result.errors.first
+      warn "(#{@metadata[:ip]}) Login rejected: #{err.path.first} #{err.text}"
+      send_data((err.meta[:code] || Rune::Network::LOGIN_RESPONSES[fallback]).encode_u8)
+      disconnect(reason: :handshake)
+    end
+
+    def read_handshake(buffer)
+      {
+        handshake_type: buffer.decode_u8,
+        handshake_size: buffer.decode_u8,
+        magic: buffer.decode_u8,
+        revision: buffer.decode_u16be, # @todo: change this to revision
+        low_memory: buffer.decode_u8.positive?,
+        crc: 9.times.inject([]) { |arr| arr << buffer.decode_u32be },
+      }
+    end
+
+    def read_login_block(buffer)
+      pkey = Rune::Network.service.config.rsa.key
+      return buffer if pkey.nil?
+
+      rsa_length = buffer.decode_u8
+      block_cipher = buffer.slice!(0..(rsa_length-1)).unpack1('H*').to_i(16)
+      raw_hex = block_cipher.pow(pkey.d.to_i, pkey.n.to_i).to_s(16)
+      raw_hex = "0#{raw_hex}" if raw_hex.length.odd?
+      [raw_hex].pack('H*')
+    end
+
+    def read_session(buffer)
+      @metadata[:session][:key] = SessionKey.new.read_chunks(buffer)
+      @metadata[:session][:uid] = buffer.decode_u32be
+      @metadata[:session][:username] = buffer.decode_tstring.downcase
+      @metadata[:session][:password] = buffer.decode_tstring.downcase
+      @metadata[:session][:name_hash] = Rune::Utils::Name.to_hash(@metadata[:session][:username])
     end
 
     def read_buffer_lines
@@ -347,6 +335,17 @@ module Rune::Network
       else
         disconnect
       end
+    end
+
+    def seed_ciphers(session_chunks)
+      inbox_cipher = ISAAC.new
+      inbox_seed = session_chunks.collect { _1 }
+      outbox_cipher = ISAAC.new
+      outbox_seed = session_chunks.collect { (_1 + 50) }
+
+      inbox_cipher.srand(inbox_seed)
+      outbox_cipher.srand(outbox_seed)
+      @channel.init_ciphers(inbox_cipher, outbox_cipher)
     end
 
     def process_ondemand
