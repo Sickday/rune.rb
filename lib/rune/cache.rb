@@ -69,6 +69,9 @@ module Rune
     module Map
       autoload :Index,            'rune/cache/map/index'
       autoload :Square,           'rune/cache/map/square'
+      autoload :Area,             'rune/cache/map/area'
+      autoload :AreaDecoder,      'rune/cache/map/area_decoder'
+      autoload :LocDecoder,       'rune/cache/map/loc_decoder'
     end
 
     # The Cache service.

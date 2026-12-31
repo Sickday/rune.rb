@@ -11,6 +11,8 @@ module Rune::Game
 
     def prepare(options)
       register('game.world', Rune::Game::World.new)
+      cache = Rune::Cache.service
+      register('game.collision', Rune::Game::Map::Collision::Builder.new(cache['cache.maps'], cache['cache.definitions.loc']).build)
     end
 
     def stop

@@ -100,8 +100,12 @@ module Rune::Game
 
     # A pulse operation executes every 600ms. This operation informs each Context of the current state of the world.
     def pulse
-      @players.each(&:sync) unless @players.empty?
-      #@mobs.each(&:sync) unless @mobs.empty?
+      return if @players.empty?
+
+      players = @players.to_a.select(&:prepare)      # move, and drop anyone who left
+      herd = Rune::Game::Entity::Herd.new(players)
+      players.each { |player| player.sync(herd) }  # compare and send
+      players.each(&:finish)                         # reset
     end
 
     def average_tick

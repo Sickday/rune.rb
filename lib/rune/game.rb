@@ -16,6 +16,7 @@ module Rune
       autoload :Context,              'rune/game/entity/context'
       autoload :Mob,                  'rune/game/entity/mob'
       autoload :List,                 'rune/game/entity/list'
+      autoload :Herd,                 'rune/game/entity/herd'
       autoload :Animation,            'rune/game/entity/models/animation'
       autoload :Command,              'rune/game/entity/models/command'
       autoload :Graphic,              'rune/game/entity/models/graphic'
@@ -77,6 +78,12 @@ module Rune
       autoload :Position,             'rune/game/map/position'
       autoload :Direction,            'rune/game/map/direction'
       autoload :Regional,             'rune/game/map/regional'
+
+      module Collision
+        autoload :Builder,            'rune/game/map/collision/builder'
+        autoload :Matrix,             'rune/game/map/collision/matrix'
+        autoload :Flag,               'rune/game/map/collision/flag'
+      end
 
       include Rune::Game::Map::Constants
     end

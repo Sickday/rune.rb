@@ -22,11 +22,6 @@ namespace :rune do
 
   desc 'Starts an instance of the game server.'
   task game_server: %i[rune:init] do
-    Signal.trap('INT') { Rune.controller.stop }
-    Signal.trap('TERM') { Rune.controller.stop }
-
-    Rune.controller.prepare
-
     loop do
       Rune::Network.service['server.game.instance'].listen
       Rune::Network.service['server.jaggrab.instance'].listen

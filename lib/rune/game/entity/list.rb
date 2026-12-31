@@ -25,5 +25,7 @@ module Rune::Game::Entity
     def count; @slots.count {|occupant| !occupant.nil? } end
 
     def empty?; @slots.all?(&:nil?) end
+
+    def to_a; @slots.compact.sort_by(&:index); end
   end
 end

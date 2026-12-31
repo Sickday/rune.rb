@@ -30,13 +30,16 @@ module Rune::Game::Entity
     # @return [Rune::Game::ItemContainer] the Inventory database for the Context
     attr_reader :inventory
 
+    attr_reader :locals
 
+    attr_reader :visible
     # Constructs a new Context entity.
     # @param session [Rune::Network::Client] the session to be associated with the entity.
     # @param profile [Rune::Database::PlayerProfile] the profile that will act as the definition for the context mob.
     def initialize(client, profile)
       @client = client
       @profile = profile
+      @locals = @visible = Set.new
       super(profile)
     end
 
@@ -118,8 +121,7 @@ module Rune::Game::Entity
       str << "[POSITION]: #{@position.inspect}"
     end
 
-    # Dispatches a {ContextSynchronizationPacket} to the <@client>. If a region change is needed, a {CenterRegionPacket} is written before the {ContextSynchronizationPacket}.
-    def sync
+    def prepare
       if @client.closed?
         logout(disconnect: false)
         return
@@ -127,22 +129,23 @@ module Rune::Game::Entity
 
       looks.generate(@appearance, @equipment, @name_hash, self) if looks_update?
       state.generate(@flags, self) if state_update?
+    end
 
+    # Dispatches a {ContextSynchronizationPacket} to the <@client>. If a region change is needed, a {CenterRegionPacket} is written before the {ContextSynchronizationPacket}.
+    def sync(herd)
       update_chat
       move
 
       @client.channel.write_packets([].tap do |bundle|
         bundle << { type: :LoadCenterRegion, data: @regional } if @flags[:region?]
-        bundle << { type: :ContextSynchronization, data: self }
+        bundle << { type: :ContextSynchronization, data: { context: self } }
         # bundle << { type: :ResetCamera, data: self }
       end)
-    ensure
+    end
+
+    def finish
       reset_flags
       reset_movement
-
-      @animation = nil
-      @graphic = nil
-      @chat_message = nil
     end
 
     # Mutual comparison
